@@ -1,0 +1,138 @@
+# Twiggy Genie
+
+AI-assisted food ordering platform (Phase 1: Project Foundation).
+
+## About
+
+Twiggy Genie is a FastAPI-based backend for an AI-assisted food ordering platform. It provides health endpoints, database connectivity (Neon PostgreSQL), Alembic migrations, and a modular app layout covering API routes, core config, models, schemas, repositories, services, workers, and an MCP layer.
+
+## Tech Stack
+
+| Layer | Technology |
+|-------|------------|
+| Language | Python 3.12+ |
+| Web framework | FastAPI |
+| Database | PostgreSQL (Neon) |
+| ORM / Migrations | SQLAlchemy 2.x / Alembic |
+| Settings | Pydantic / `pydantic-settings` |
+| Dependency management | `uv` |
+| Testing | `pytest` & `httpx` |
+| Server | `uvicorn` |
+
+## Prerequisites
+
+- Python 3.12 or newer
+- [uv](https://github.com/astral-sh/uv) installed
+- A Neon PostgreSQL account (or any PostgreSQL database)
+
+## Local Setup
+
+Follow these steps to run the project locally.
+
+### 1. Clone the repository
+
+```bash
+git clone <your-repo-url>
+cd twiggy-genie
+```
+
+### 2. Install dependencies
+
+```bash
+uv sync
+```
+
+### 3. Configure environment variables
+
+Copy the example file to create your local `.env`:
+
+```bash
+cp .env.example .env
+```
+
+Then open `.env` and fill in your own values:
+
+| Variable | Description |
+|----------|-------------|
+| `APP_NAME` | Application name |
+| `APP_ENV` | Environment (e.g. `development`, `production`) |
+| `DEBUG` | Debug mode (`true`/`false`) |
+| `DATABASE_URL` | Pooled Neon PostgreSQL connection string used by the FastAPI runtime |
+| `DIRECT_URL` | Direct Neon PostgreSQL connection string used by Alembic migrations |
+
+> **Security:** `.env` is gitignored and must never be committed. Only `.env.example` is tracked, with placeholder values.
+
+### 4. Run database migrations
+
+(Once migrations are added.)
+
+```bash
+uv run alembic upgrade head
+```
+
+### 5. Start the FastAPI server
+
+```bash
+uv run uvicorn app.main:app --reload
+```
+
+The API will be available at `http://127.0.0.1:8000`.
+
+### 6. Run tests
+
+```bash
+uv run pytest
+```
+
+## Project Structure
+
+```
+twiggy-genie/
+├── app/                # FastAPI application
+│   ├── main.py         # App entry point
+│   ├── api/            # API route handlers
+│   ├── core/           # Core config and security
+│   ├── models/         # SQLAlchemy models
+│   ├── schemas/        # Pydantic schemas
+│   ├── repositories/   # Data access layer
+│   ├── services/       # Business logic
+│   ├── ui/             # UI-related code
+│   ├── workers/        # Background workers
+│   ├── mcp/            # Model Context Protocol
+│   └── agent/          # AI agent logic
+├── alembic/            # Database migrations
+├── scripts/            # Utility scripts (import, seed, evals)
+├── src/                # Package source
+│   └── twiggy_genie/
+├── tests/              # pytest test suite
+├── .env.example        # Example environment variables (tracked)
+├── .gitignore          # Git ignore rules
+├── alembic.ini         # Alembic config
+├── pyproject.toml      # Project metadata and dependencies
+└── README.md           # This file
+```
+
+## Health Endpoints
+
+| Endpoint | Description |
+|----------|-------------|
+| `GET /health` | Application health status |
+| `GET /health/db` | Database connectivity check (`SELECT 1`) |
+
+## Scripts
+
+Located in `scripts/`:
+
+- `import_dataset.py` — Import a dataset into the database
+- `seed_sample_catalog.py` — Seed a sample catalog
+- `run_evals.py` — Run evaluations
+
+## Security
+
+- `.env` contains real secrets and is **gitignored**. Never commit it.
+- `.env.example` contains only placeholders and is safe to commit.
+- Rotate any credentials that were previously exposed.
+
+## License
+
+MIT License
