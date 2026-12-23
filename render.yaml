@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: twiggy-genie-api
+    env: python
+    rootDir: .
+    buildCommand: "uv sync"
+    startCommand: "uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT"
+    envVars:
+      - key: APP_NAME
+        value: Twiggy Genie
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_TTL_MINUTES
+        value: "1440"
+      - key: ORDER_SIMULATOR_ENABLED
+        value: "false"
