@@ -3,7 +3,7 @@ import sys
 
 # Ensure the repository root is on the Python path so `app.*` imports resolve
 # when Streamlit runs this file from app/ui/.
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import httpx
 import streamlit as st
