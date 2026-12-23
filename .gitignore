@@ -18,6 +18,9 @@ env/
 *.swo
 *~
 
+# Streamlit secrets (never commit real secrets)
+.streamlit/secrets.toml
+
 # Python cache & build artifacts
 __pycache__/
 *.py[cod]

@@ -127,6 +127,42 @@ Located in `scripts/`:
 - `seed_sample_catalog.py` — Seed a sample catalog
 - `run_evals.py` — Run evaluations
 
+## Deployment
+
+Twiggy Genie has two parts that must be deployed together:
+
+1. **FastAPI backend** — serves `/health`, `/api/*`, `/mcp` endpoints.
+2. **Streamlit frontend** — `app/ui/streamlit_app.py`, calls the backend via `API_BASE_URL`.
+
+### Option A: Streamlit Community Cloud (free frontend) + Render/Railway (backend)
+
+**1. Deploy the FastAPI backend**
+- Push this repo to GitHub.
+- Create a Render/Railway web service from this repo.
+- Set the start command: `uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+- Add environment variables from `.env` (e.g. `DATABASE_URL`, `DIRECT_URL`, `APP_ENV`, `DEBUG`).
+- Note the backend URL (e.g. `https://twiggy-genie-api.onrender.com`).
+
+**2. Deploy the Streamlit frontend**
+- Go to [share.streamlit.io](https://share.streamlit.io) and connect your GitHub repo.
+- Set the main file path to: `app/ui/streamlit_app.py`
+- Add a secret in the Streamlit Cloud dashboard:
+  ```toml
+  API_BASE_URL = "https://your-backend-url.onrender.com"
+  ```
+- Deploy.
+
+**3. Verify**
+- Open the Streamlit app URL.
+- The app will call your backend for auth, cart, and order tracking.
+
+### Local run of Streamlit
+
+```bash
+cp .env.example .env   # ensure API_BASE_URL points to your backend
+uv run streamlit run app/ui/streamlit_app.py
+```
+
 ## Security
 
 - `.env` contains real secrets and is **gitignored**. Never commit it.
