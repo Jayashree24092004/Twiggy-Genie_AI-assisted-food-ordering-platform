@@ -35,14 +35,24 @@ Follow these steps to run the project locally.
 git clone <your-repo-url>
 cd twiggy-genie
 ```
+### 2.Import the official dataset into Neon
 
-### 2. Install dependencies
+The official dataset lives in `data/dataset/`. Run the idempotent importer:
+
+```powershell
+uv run python scripts/import_dataset.py
+```
+
+Expected counts for `twiggy_genie_v1`:
+- **120** restaurants (111 open, 9 closed)
+- **3,000** dishes (25 per restaurant)
+### 3. Install dependencies
 
 ```bash
 uv sync
 ```
 
-### 3. Configure environment variables
+### 4. Configure environment variables
 
 Copy the example file to create your local `.env`:
 
@@ -62,7 +72,7 @@ Then open `.env` and fill in your own values:
 
 > **Security:** `.env` is gitignored and must never be committed. Only `.env.example` is tracked, with placeholder values.
 
-### 4. Run database migrations
+### 5. Run database migrations
 
 (Once migrations are added.)
 
@@ -70,15 +80,14 @@ Then open `.env` and fill in your own values:
 uv run alembic upgrade head
 ```
 
-### 5. Start the FastAPI server
+### 6. Start the FastAPI server
 
 ```bash
 uv run uvicorn app.main:app --reload
 ```
 
-The API will be available at `http://127.0.0.1:8000`.
 
-### 6. Run tests
+### 7. Run tests
 
 ```bash
 uv run pytest
