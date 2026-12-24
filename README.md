@@ -171,4 +171,7 @@ uv run streamlit run app/ui/streamlit_app.py
 
 ## License
 
+<img width="1535" height="702" alt="image" src="https://github.com/user-attachments/assets/90db465c-58ea-403e-a82f-9c29f8e5d8e1" />
+<img width="1535" height="698" alt="image" src="https://github.com/user-attachments/assets/3c819286-8def-4ccd-a92e-602483e60c7e" />
+
 MIT License
