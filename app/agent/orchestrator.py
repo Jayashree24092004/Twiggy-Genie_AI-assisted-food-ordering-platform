@@ -4,6 +4,8 @@ from typing import Any
 
 import httpx
 
+from app.services.safety import ALLOWED_DIETS_BY_PROFILE
+
 
 @dataclass
 class AgentTurnResult:
@@ -48,6 +50,7 @@ class GenieOrchestrator:
         message: str,
         *,
         city: str | None = None,
+        user_diet: str = "nonveg",
         pending_confirmation_id: str | None = None,
         last_order_id: str | None = None,
     ) -> AgentTurnResult:
@@ -203,31 +206,53 @@ class GenieOrchestrator:
         blocked_msgs: list[str] = []
         last_total = None
 
+        # View current cart to avoid duplicates and respect one-restaurant rule
+        cart_out = self._call_mcp("view_cart", {}, res)
+        cart_items = cart_out.get("structuredContent", {}).get("items", [])
+        cart_restaurant_id = cart_out.get("structuredContent", {}).get("restaurant_id")
+        existing_dish_ids = {str(i.get("dish_id")) for i in cart_items}
+        added_from_restaurant = None
+
         for rest in restaurants:
+            if added_from_restaurant is not None and rest["id"] != added_from_restaurant:
+                continue
+            if cart_restaurant_id is not None and cart_restaurant_id != rest["id"] and cart_items:
+                continue
+
             menu_out = self._call_mcp("get_menu", {"restaurant_id": rest["id"]}, res)
             dishes = menu_out.get("structuredContent", [])
             for dish in dishes:
-                d_name = dish["name"].lower()
-                if d_name in lower:
-                    m_before = re.search(rf"\b(\d+)\s+{re.escape(d_name)}", lower)
-                    m_after = re.search(rf"{re.escape(d_name)}\s+(\d+)\b", lower)
-                    qty = int(m_before.group(1)) if m_before else (int(m_after.group(1)) if m_after else 1)
-                    res.thinking.append(f"Action: Attempting to add '{dish['name']}' x{qty} via MCP (server enforces diet/allergen rules).")
-                    add_out = self._call_mcp("add_to_cart", {"dish_id": dish["id"], "quantity": qty}, res)
-                    if not add_out.get("isError"):
-                        cart = add_out.get("structuredContent", {})
-                        last_total = cart.get("total")
-                        added_msgs.append(f"**{dish['name']}** x{qty}")
-                    else:
-                        err_msg = add_out["content"][0]["text"]
-                        res.thinking.append(f"Safety block encountered: {err_msg}. Searching for safe substitutes in {rest['name']}.")
-                        safe_alts = [
-                            d["name"]
-                            for d in dishes
-                            if d["id"] != dish["id"] and d["is_available"] and d["allergens"] == []
-                        ][:3]
-                        alt_text = f" (Safe alternatives: {', '.join(safe_alts)})" if safe_alts else ""
-                        blocked_msgs.append(f"Blocked **{dish['name']}**: {err_msg}{alt_text}")
+                d_name = dish["name"].lower().strip()
+                if not re.search(rf"\b{re.escape(d_name)}\b", lower):
+                    continue
+                if str(dish["id"]) in existing_dish_ids:
+                    res.thinking.append(f"Skipping '{dish['name']}' — already in cart.")
+                    continue
+                m_before = re.search(rf"\b(\d+)\s+{re.escape(d_name)}\b", lower)
+                m_after = re.search(rf"\b{re.escape(d_name)}\s+(\d+)\b", lower)
+                qty = int(m_before.group(1)) if m_before else (int(m_after.group(1)) if m_after else 1)
+                res.thinking.append(f"Action: Attempting to add '{dish['name']}' x{qty} via MCP (server enforces diet/allergen rules).")
+                add_out = self._call_mcp("add_to_cart", {"dish_id": dish["id"], "quantity": qty}, res)
+                if not add_out.get("isError"):
+                    cart = add_out.get("structuredContent", {})
+                    last_total = cart.get("total")
+                    added_msgs.append(f"**{dish['name']}** x{qty}")
+                    added_from_restaurant = rest["id"]
+                    existing_dish_ids.add(str(dish["id"]))
+                else:
+                    err_msg = add_out["content"][0]["text"]
+                    res.thinking.append(f"Safety block encountered: {err_msg}. Searching for safe substitutes in {rest['name']}.")
+                    allowed_diets = ALLOWED_DIETS_BY_PROFILE.get(user_diet, set())
+                    safe_alts = [
+                        d["name"]
+                        for d in dishes
+                        if d["id"] != dish["id"]
+                        and d["is_available"]
+                        and d["allergens"] == []
+                        and d.get("diet_classification", "unknown").strip().lower() in allowed_diets
+                    ][:3]
+                    alt_text = f" (Safe alternatives: {', '.join(safe_alts)})" if safe_alts else ""
+                    blocked_msgs.append(f"Blocked **{dish['name']}**: {err_msg}{alt_text}")
 
         if added_msgs or blocked_msgs:
             parts = []

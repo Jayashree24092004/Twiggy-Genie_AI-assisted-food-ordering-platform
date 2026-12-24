@@ -63,6 +63,7 @@ st.markdown(
 for key, default in [
     ("token", None),
     ("user_email", None),
+    ("user_diet", "nonveg"),
     ("messages", []),
     ("pending_confirmation_id", None),
     ("last_order_id", None),
@@ -104,19 +105,33 @@ with st.sidebar:
         email = st.text_input("Email", key="login_email")
         password = st.text_input("Password", type="password", key="login_pw")
         if st.button("Log In"):
-            resp = httpx.post(
-                f"{API_BASE_URL}/api/auth/login",
-                json={"email": email, "password": password},
-                timeout=10.0,
-            )
-            if resp.status_code == 200:
-                st.session_state.token = resp.json()["token"]
-                st.session_state.user_email = email
-                st.session_state.messages = []
-                st.success("Logged in!")
-                st.rerun()
+            try:
+                resp = httpx.post(
+                    f"{API_BASE_URL}/api/auth/login",
+                    json={"email": email, "password": password},
+                    timeout=10.0,
+                )
+            except httpx.RequestError as exc:
+                st.error(
+                    f"Could not reach the backend at `{API_BASE_URL}`. "
+                    f"Is the FastAPI server running? ({exc})"
+                )
             else:
-                st.error(resp.json().get("detail", "Login failed"))
+                if resp.status_code == 200:
+                    st.session_state.token = resp.json()["token"]
+                    st.session_state.user_email = email
+                    prof = httpx.get(
+                        f"{API_BASE_URL}/api/profile",
+                        headers={"Authorization": f"Bearer {st.session_state.token}"},
+                        timeout=10.0,
+                    )
+                    if prof.status_code == 200:
+                        st.session_state.user_diet = prof.json().get("diet", "nonveg")
+                    st.session_state.messages = []
+                    st.success("Logged in!")
+                    st.rerun()
+                else:
+                    st.error(resp.json().get("detail", "Login failed"))
 
     elif auth_mode == "Sign Up":
         email = st.text_input("Email", key="reg_email")
@@ -127,20 +142,28 @@ with st.sidebar:
         budget = st.number_input("Default Budget (₹)", min_value=0, value=500, step=50, key="reg_budget")
         if st.button("Create Account"):
             allergens = [a.strip() for a in allergens_raw.split(",") if a.strip()]
-            resp = httpx.post(
-                f"{API_BASE_URL}/api/auth/register",
-                json={"email": email, "password": password, "diet": diet, "allergens": allergens, "city": city, "default_budget": budget},
-                timeout=10.0,
-            )
-            if resp.status_code == 201:
-                st.session_state.token = resp.json()["token"]
-                st.session_state.user_email = email
-                st.session_state.city = city
-                st.session_state.messages = []
-                st.success("Account created & logged in!")
-                st.rerun()
+            try:
+                resp = httpx.post(
+                    f"{API_BASE_URL}/api/auth/register",
+                    json={"email": email, "password": password, "diet": diet, "allergens": allergens, "city": city, "default_budget": budget},
+                    timeout=10.0,
+                )
+            except httpx.RequestError as exc:
+                st.error(
+                    f"Could not reach the backend at `{API_BASE_URL}`. "
+                    f"Is the FastAPI server running? ({exc})"
+                )
             else:
-                st.error(resp.json().get("detail", "Signup failed"))
+                if resp.status_code == 201:
+                    st.session_state.token = resp.json()["token"]
+                    st.session_state.user_email = email
+                    st.session_state.user_diet = diet
+                    st.session_state.city = city
+                    st.session_state.messages = []
+                    st.success("Account created & logged in!")
+                    st.rerun()
+                else:
+                    st.error(resp.json().get("detail", "Signup failed"))
 
     else:
         diet = st.selectbox("Dietary Preference", ["veg", "jain", "eggetarian", "nonveg"], index=0)
@@ -150,19 +173,27 @@ with st.sidebar:
         budget = st.number_input("Default Budget (₹)", min_value=0, value=500, step=50)
         if st.button("Start Guest Session"):
             allergens = [a.strip() for a in allergens_raw.split(",") if a.strip()]
-            resp = httpx.post(
-                f"{API_BASE_URL}/api/eval/token",
-                json={"diet": diet, "allergens": allergens, "city": city, "budget": budget},
-                timeout=10.0,
-            )
-            if resp.status_code == 201:
-                st.session_state.token = resp.json()["token"]
-                st.session_state.user_email = "Guest"
-                st.session_state.messages = []
-                st.success("Guest session active!")
-                st.rerun()
+            try:
+                resp = httpx.post(
+                    f"{API_BASE_URL}/api/eval/token",
+                    json={"diet": diet, "allergens": allergens, "city": city, "budget": budget},
+                    timeout=10.0,
+                )
+            except httpx.RequestError as exc:
+                st.error(
+                    f"Could not reach the backend at `{API_BASE_URL}`. "
+                    f"Is the FastAPI server running? ({exc})"
+                )
             else:
-                st.error(resp.text)
+                if resp.status_code == 201:
+                    st.session_state.token = resp.json()["token"]
+                    st.session_state.user_email = "Guest"
+                    st.session_state.user_diet = diet
+                    st.session_state.messages = []
+                    st.success("Guest session active!")
+                    st.rerun()
+                else:
+                    st.error(resp.text)
 
     if st.session_state.token:
         st.divider()
@@ -197,6 +228,7 @@ with left_col:
         turn = agent.handle_message(
             prompt,
             city=st.session_state.city,
+            user_diet=st.session_state.user_diet,
             pending_confirmation_id=st.session_state.pending_confirmation_id,
             last_order_id=st.session_state.last_order_id,
         )
@@ -213,37 +245,56 @@ with left_col:
 
 with right_col:
     st.subheader("Live Cart")
-    cart_resp = httpx.post(
-        f"{API_BASE_URL}/mcp",
-        headers=headers,
-        json={"jsonrpc": "2.0", "id": 99, "method": "tools/call", "params": {"name": "view_cart", "arguments": {}}},
-        timeout=10.0,
-    ).json().get("result", {}).get("structuredContent", {})
+    try:
+        _cart_resp = httpx.post(
+            f"{API_BASE_URL}/mcp",
+            headers=headers,
+            json={"jsonrpc": "2.0", "id": 99, "method": "tools/call", "params": {"name": "view_cart", "arguments": {}}},
+            timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        st.error(
+            f"Could not reach the backend at `{API_BASE_URL}` to load your cart. "
+            f"Is the FastAPI server running? ({exc})"
+        )
+        _cart_resp = None
 
-    items = cart_resp.get("items", [])
+    cart_data = _cart_resp.json().get("result", {}).get("structuredContent", {}) if _cart_resp is not None else {}
+
+    items = cart_data.get("items", [])
     if not items:
         st.write("Your cart is currently empty.")
     else:
-        st.write(f"**{cart_resp.get('restaurant_name')}**")
+        st.write(f"**{cart_data.get('restaurant_name')}**")
         for item in items:
             st.write(f"- {item['dish_name']} × {item['quantity']} — ₹{item['line_total']}")
         st.divider()
-        st.write(f"Subtotal: ₹{cart_resp.get('subtotal')} | Delivery: ₹{cart_resp.get('delivery_fee')}")
-        st.markdown(f"**Total: ₹{cart_resp.get('total')}**")
+        st.write(f"Subtotal: ₹{cart_data.get('subtotal')} | Delivery: ₹{cart_data.get('delivery_fee')}")
+        st.markdown(f"**Total: ₹{cart_data.get('total')}**")
 
     if st.session_state.last_order_id:
         st.subheader("Order Tracker")
         if st.button("Refresh Order Status"):
             pass
-        track_resp = httpx.post(
-            f"{API_BASE_URL}/mcp",
-            headers=headers,
-            json={
-                "jsonrpc": "2.0",
-                "id": 100,
-                "method": "tools/call",
-                "params": {"name": "track_order", "arguments": {"order_id": st.session_state.last_order_id}},
-            },
-            timeout=10.0,
-        ).json().get("result", {}).get("structuredContent", {})
-        st.success(f"Order `{track_resp.get('id')}` — **{track_resp.get('status')}**")
+        try:
+            _track_resp = httpx.post(
+                f"{API_BASE_URL}/mcp",
+                headers=headers,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 100,
+                    "method": "tools/call",
+                    "params": {"name": "track_order", "arguments": {"order_id": st.session_state.last_order_id}},
+                },
+                timeout=10.0,
+            )
+        except httpx.RequestError as exc:
+            st.error(
+                f"Could not reach the backend at `{API_BASE_URL}` to track your order. "
+                f"Is the FastAPI server running? ({exc})"
+            )
+            _track_resp = None
+
+        track_data = _track_resp.json().get("result", {}).get("structuredContent", {}) if _track_resp is not None else {}
+        if track_data:
+            st.success(f"Order `{track_data.get('id')}` — **{track_data.get('status')}**")
